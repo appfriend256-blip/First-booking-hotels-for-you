@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Firestay Network - Premium Hotel & Stay Booking</title>
+  
+  <!-- Leaflet CSS for OpenStreetMap -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    :root {
+      --primary: #e11d48;
+      --primary-dark: #be123c;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --text-light: #64748b;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { background-color: var(--bg); color: var(--text); padding-bottom: 70px; }
+
+    header {
+      background: var(--surface);
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .logo-container { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+    .logo-container img { height: 36px; width: 36px; border-radius: 6px; object-fit: cover; }
+    .logo-text { font-weight: 800; font-size: 20px; color: var(--primary); }
+
+    .banner-slider { display: flex; gap: 12px; padding: 16px; overflow-x: auto; scroll-snap-type: x mandatory; }
+    .banner-card { min-width: 280px; height: 140px; border-radius: var(--radius); background-size: cover; background-position: center; flex-shrink: 0; scroll-snap-align: start; position: relative; color: white; display: flex; align-items: flex-end; padding: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+    .banner-overlay { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.8), transparent); border-radius: var(--radius); }
+    .banner-content { position: relative; z-index: 1; }
+
+    .container { padding: 16px; max-width: 800px; margin: 0 auto; }
+    .card { background: var(--surface); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+
+    .search-box { display: flex; gap: 8px; margin-bottom: 16px; }
+    .search-box input { flex: 1; padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 8px; outline: none; }
+    .btn { background: var(--primary); color: white; border: none; padding: 10px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; display: inline-block; text-align: center; text-decoration: none; }
+    .btn:disabled { background: #94a3b8; cursor: not-allowed; }
+
+    .hotel-item { background: var(--surface); border-radius: var(--radius); overflow: hidden; margin-bottom: 16px; border: 1px solid #e2e8f0; }
+    .hotel-gallery { display: flex; overflow-x: auto; height: 180px; gap: 4px; }
+    .hotel-gallery img { width: 100%; height: 100%; object-fit: cover; flex-shrink: 0; }
+    .hotel-info { padding: 16px; }
+    .rating-badge { background: #fef08a; color: #854d0e; padding: 2px 8px; border-radius: 4px; font-weight: bold; font-size: 12px; display: inline-block; }
+    .price-tag { font-size: 20px; font-weight: bold; color: var(--primary); margin: 8px 0; }
+
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 200; justify-content: center; align-items: center; padding: 16px; }
+    .modal-content { background: var(--surface); width: 100%; max-width: 600px; max-height: 90vh; overflow-y: auto; border-radius: var(--radius); padding: 20px; }
+
+    .nav-bar { position: fixed; bottom: 0; inset-x: 0; background: var(--surface); display: flex; justify-around: space-around; padding: 10px; border-top: 1px solid #e2e8f0; }
+    .nav-item { color: var(--text-light); text-decoration: none; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; flex: 1; text-align: center; }
+    .nav-item.active { color: var(--primary); font-weight: bold; }
+
+    .chat-box { height: 250px; overflow-y: auto; border: 1px solid #e2e8f0; padding: 10px; border-radius: 8px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .chat-msg { max-width: 75%; padding: 8px 12px; border-radius: 8px; font-size: 14px; }
+    .chat-msg.sent { background: var(--primary); color: white; align-self: flex-end; }
+    .chat-msg.received { background: #e2e8f0; color: var(--text); align-self: flex-start; }
+    
+    #adminMap, #detailMap { height: 200px; width: 100%; border-radius: 8px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo-container" id="logoClicker">
+      <img src="https://via.placeholder.com/40" id="siteLogo" alt="Logo">
+      <span class="logo-text">Firestay Network</span>
+    </div>
+  </header>
+
+  <section class="banner-slider" id="bannerContainer"></section>
+
+  <main class="container">
+    <!-- Hotel List View -->
+    <div id="viewList">
+      <div class="search-box">
+        <input type="text" id="searchInput" placeholder="Search locality in Kolkata, West Bengal...">
+        <button class="btn" onclick="window.filterHotels()">Search</button>
+      </div>
+      <div id="hotelsList">Loading available stays...</div>
+    </div>
+
+    <!-- User Bookings View -->
+    <div id="viewBookings" style="display:none;">
+      <h2>My Bookings & Digital Passes</h2>
+      <div id="userBookingsList" style="margin-top:16px;"></div>
+    </div>
+
+    <!-- Live Chat View -->
+    <div id="viewChat" style="display:none;">
+      <h2>Live Support Chat</h2>
+      <div class="chat-box" id="chatMessages"></div>
+      <div style="display:flex; gap:8px;">
+        <input type="text" id="chatInput" placeholder="Type a message..." style="flex:1; padding:8px; border:1px solid #ccc; border-radius:6px;">
+        <button class="btn" onclick="window.sendMessage()">Send</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Admin Panel Modal -->
+  <div class="modal" id="adminModal">
+    <div class="modal-content">
+      <h2>Super Admin Dashboard</h2>
+      <hr style="margin: 10px 0;">
+      
+      <h3>Update Site Logo</h3>
+      <div style="display:flex; gap:8px; margin-bottom:16px;">
+        <input type="file" id="adminLogoFile" accept="image/*" style="padding:6px;">
+        <button class="btn" onclick="window.uploadLogo()">Update Logo</button>
+      </div>
+
+      <h3>Add Offer Banner</h3>
+      <div style="display:grid; gap:8px; margin-bottom:16px;">
+        <input type="text" id="bTitle" placeholder="Banner Title" style="padding:8px;">
+        <input type="file" id="bImage" accept="image/*" style="padding:6px;">
+        <button class="btn" onclick="window.uploadBanner()">Add Banner</button>
+      </div>
+
+      <h3>Add / Edit Hotel Listing</h3>
+      <form id="hotelForm" style="display:grid; gap:8px; margin-bottom:20px;">
+        <input type="text" id="hName" placeholder="Hotel/PG Name" required style="padding:8px;">
+        <input type="text" id="hLoc" placeholder="Locality, City (e.g. Park Street, Kolkata)" required style="padding:8px;">
+        
+        <label style="font-size:12px; font-weight:bold;">Pin Location on Map:</label>
+        <div id="adminMap"></div>
+        <input type="hidden" id="hLat" value="22.5726">
+        <input type="hidden" id="hLng" value="88.3639">
+
+        <input type="number" id="hRealPrice" placeholder="Real Hotel Price (₹)" required style="padding:8px;">
+        <input type="number" id="hCommPrice" placeholder="Company Price Add-on (₹)" required style="padding:8px;">
+        <input type="number" id="hDiscount" placeholder="Discount Price (%)" style="padding:8px;">
+        <input type="text" id="hRating" placeholder="Rating (e.g. 4.5)" style="padding:8px;">
+        <textarea id="hDesc" placeholder="Hotel Description / Amenities" style="padding:8px; min-height:60px;"></textarea>
+        
+        <label style="font-size:12px; font-weight:bold;">Upload Photos:</label>
+        <input type="file" id="hImages" multiple accept="image/*" required style="padding:8px;">
+        <button type="submit" class="btn" id="saveHotelBtn">Save Listing</button>
+      </form>
+
+      <h3>Pending Payment Approvals</h3>
+      <div id="adminPendingList"></div>
+
+      <button class="btn" style="background:#64748b; margin-top:16px;" onclick="window.closeAdmin()">Close Admin</button>
+    </div>
+  </div>
+
+  <!-- Hotel Details Modal -->
+  <div class="modal" id="hotelDetailModal">
+    <div class="modal-content">
+      <div id="hotelDetailContent"></div>
+      <button class="btn" style="background:#64748b; margin-top:12px; width:100%;" onclick="window.closeDetail()">Close</button>
+    </div>
+  </div>
+
+  <!-- Booking Modal -->
+  <div class="modal" id="bookingModal">
+    <div class="modal-content">
+      <h2>Complete Booking</h2>
+      <form id="bookingForm" style="display:grid; gap:10px; margin-top:12px;">
+        <input type="hidden" id="bHotelId">
+        <label>Check-in / Check-out Schedule:</label>
+        <input type="datetime-local" id="bCheckIn" required style="padding:8px;">
+        <input type="datetime-local" id="bCheckOut" required style="padding:8px;">
+        
+        <label>Guests & Rooms:</label>
+        <input type="number" id="bGuests" value="1" min="1" required style="padding:8px;">
+        
+        <label>Upload ID Proof (Aadhaar/Passport):</label>
+        <input type="file" id="bIdProof" accept="image/*" required style="padding:8px;">
+        
+        <div style="background:#f1f5f9; padding:12px; border-radius:8px;">
+          <p>Payable Amount: <b id="bTotal">₹0</b></p>
+          <p style="font-size:12px; color:#64748b;">UPI ID: <b>firestay@companyupi</b></p>
+        </div>
+
+        <label>Upload Payment Screenshot:</label>
+        <input type="file" id="bScreenshot" accept="image/*" required style="padding:8px;">
+
+        <button type="submit" class="btn" id="subBookingBtn">Submit Booking</button>
+        <button type="button" class="btn" style="background:#64748b;" onclick="window.closeBooking()">Cancel</button>
+      </form>
+    </div>
+  </div>
+
+  <nav class="nav-bar">
+    <div class="nav-item active" onclick="window.switchView('viewList', this)"><span>🏨</span>Stays</div>
+    <div class="nav-item" onclick="window.switchView('viewBookings', this)"><span>📋</span>Passes</div>
+    <div class="nav-item" onclick="window.switchView('viewChat', this)"><span>💬</span>Chat</div>
+  </nav>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getDatabase, ref, set, push, onValue, update } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+    import { getStorage, ref as sRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBzPB54UFETqwp44RLLG7OCieuBrcLrED8",
+      authDomain: "business-mart-ce95b.firebaseapp.com",
+      databaseURL: "https://business-mart-ce95b-default-rtdb.firebaseio.com",
+      projectId: "business-mart-ce95b",
+      storageBucket: "business-mart-ce95b.firebasestorage.app",
+      messagingSenderId: "170861890839",
+      appId: "1:170861890839:web:0c08c0c7eff0866f533b52",
+      measurementId: "G-R85X333BEJ"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const storage = getStorage(app);
+
+    let logoClicks = 0;
+    let userId = localStorage.getItem('firestay_user_id') || 'USER_' + Math.random().toString(36).substr(2, 9);
+    localStorage.setItem('firestay_user_id', userId);
+
+    let hotelsCache = {};
+    let adminMap, adminMarker;
+
+    // Image Compression Helper
+    async function compressImage(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = (event) => {
+          const img = new Image();
+          img.src = event.target.result;
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const MAX_WIDTH = 800;
+            const scaleFactor = MAX_WIDTH / img.width;
+            canvas.width = Math.min(img.width, MAX_WIDTH);
+            canvas.height = img.width > MAX_WIDTH ? img.height * scaleFactor : img.height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.7);
+          };
+          img.onerror = () => resolve(file);
+        };
+        reader.onerror = () => resolve(file);
+      });
+    }
+
+    // Voice Assistant
+    window.speakHindi = (text) => {
+      if ('speechSynthesis' in window) {
+        const msg = new SpeechSynthesisUtterance(text);
+        msg.lang = 'hi-IN';
+        window.speechSynthesis.speak(msg);
+      }
+    };
+
+    // Admin Access
+    document.getElementById('logoClicker').addEventListener('click', () => {
+      logoClicks++;
+      if (logoClicks === 15) {
+        logoClicks = 0;
+        const pass = prompt("Enter Master Admin Password:");
+        if (pass === "787648255000") {
+          document.getElementById('adminModal').style.display = 'flex';
+          initAdminMap();
+          loadAdminData();
+        } else {
+          alert("Incorrect Password!");
+        }
+      }
+    });
+
+    // Initialize Map in Admin Panel
+    function initAdminMap() {
+      if (adminMap) return;
+      setTimeout(() => {
+        adminMap = L.map('adminMap').setView([22.5726, 88.3639], 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(adminMap);
+        
+        adminMarker = L.marker([22.5726, 88.3639], { draggable: true }).addTo(adminMap);
+        adminMarker.on('dragend', function (e) {
+          const coord = e.target.getLatLng();
+          document.getElementById('hLat').value = coord.lat;
+          document.getElementById('hLng').value = coord.lng;
+        });
+
+        adminMap.on('click', function(e) {
+          adminMarker.setLatLng(e.latlng);
+          document.getElementById('hLat').value = e.latlng.lat;
+          document.getElementById('hLng').value = e.latlng.lng;
+        });
+      }, 300);
+    }
+
+    // Listen for Logo
+    onValue(ref(db, 'config/logo'), (snapshot) => {
+      const logoUrl = snapshot.val();
+      if (logoUrl) {
+        document.getElementById('siteLogo').src = logoUrl;
+      }
+    });
+
+    // Listen for Banners
+    onValue(ref(db, 'banners'), (snapshot) => {
+      const data = snapshot.val();
+      const container = document.getElementById('bannerContainer');
+      container.innerHTML = '';
+      if (data) {
+        Object.values(data).forEach(b => {
+          const banner = document.createElement('div');
+          banner.className = 'banner-card';
+          banner.style.backgroundImage = `url('${b.image}')`;
+          banner.innerHTML = `<div class="banner-overlay"></div><div class="banner-content"><h4>${b.title}</h4></div>`;
+          container.appendChild(banner);
+        });
+      }
+    });
+
+    // Real-Time Hotel Listings
+    onValue(ref(db, 'hotels'), (snapshot) => {
+      const data = snapshot.val() || {};
+      hotelsCache = data;
+      renderHotels(data);
+    });
+
+    function renderHotels(data) {
+      const container = document.getElementById('hotelsList');
+      container.innerHTML = '';
+      const keys = Object.keys(data);
+      if (keys.length === 0) { 
+        container.innerHTML = '<p style="text-align:center; padding:20px;">No stays listed yet.</p>'; 
+        return; 
+      }
+
+      keys.forEach(key => {
+        const h = data[key];
+        const totalPrice = (parseInt(h.realPrice) || 0) + (parseInt(h.commPrice) || 0);
+        const card = document.createElement('div');
+        card.className = 'hotel-item';
+        card.innerHTML = `
+          <div class="hotel-gallery">
+            ${h.images && h.images.length ? h.images.map(img => `<img src="${img}">`).join('') : '<img src="https://via.placeholder.com/300">' }
+          </div>
+          <div class="hotel-info">
+            <span class="rating-badge">★ ${h.rating || '4.0'}</span>
+            <h3>${h.name}</h3>
+            <p style="color:#64748b; font-size:13px;">${h.location}</p>
+            <div class="price-tag">₹${totalPrice} <span style="font-size:12px; color:#888;">/ night</span></div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn" style="background:#64748b; flex:1;" onclick="window.openDetail('${key}')">Details</button>
+              <button class="btn" style="flex:1;" onclick="window.openBooking('${key}', ${totalPrice})">Book Stay</button>
+            </div>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    // Filter Hotels
+    window.filterHotels = () => {
+      const query = document.getElementById('searchInput').value.toLowerCase();
+      const filtered = {};
+      Object.keys(hotelsCache).forEach(key => {
+        const h = hotelsCache[key];
+        if (h.name.toLowerCase().includes(query) || h.location.toLowerCase().includes(query)) {
+          filtered[key] = h;
+        }
+      });
+      renderHotels(filtered);
+    };
+
+    // Open Hotel Detail Modal
+    window.openDetail = (hotelId) => {
+      const h = hotelsCache[hotelId];
+      if (!h) return;
+      const totalPrice = (parseInt(h.realPrice) || 0) + (parseInt(h.commPrice) || 0);
+      const content = document.getElementById('hotelDetailContent');
+      content.innerHTML = `
+        <h2>${h.name}</h2>
+        <p style="color:#64748b; margin-bottom:8px;">${h.location}</p>
+        <div class="hotel-gallery" style="margin:12px 0; border-radius:8px;">
+          ${h.images ? h.images.map(img => `<img src="${img}">`).join('') : ''}
+        </div>
+        <p><b>Rating:</b> ★ ${h.rating || '4.0'}</p>
+        <p style="margin:8px 0;"><b>Description:</b> ${h.desc || 'No additional details provided.'}</p>
+        <div class="price-tag">Total Price: ₹${totalPrice} / night</div>
+        
+        ${h.lat && h.lng ? `<a class="btn" style="background:#0284c7; width:100%; margin-top:8px;" target="_blank" href="https://maps.google.com/?q=${h.lat},${h.lng}">View Location on Google Maps 🗺️</a>` : ''}
+        
+        <button class="btn" style="width:100%; margin-top:10px;" onclick="window.closeDetail(); window.openBooking('${hotelId}', ${totalPrice});">Book Now</button>
+      `;
+      document.getElementById('hotelDetailModal').style.display = 'flex';
+    };
+
+    window.closeDetail = () => document.getElementById('hotelDetailModal').style.display = 'none';
+
+    // Booking Logic
+    window.openBooking = (hotelId, price) => {
+      document.getElementById('bHotelId').value = hotelId;
+      document.getElementById('bTotal').innerText = `₹${price}`;
+      document.getElementById('bookingModal').style.display = 'flex';
+    };
+
+    document.getElementById('bookingForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('subBookingBtn');
+      btn.disabled = true;
+      btn.innerText = "Processing & Uploading...";
+
+      try {
+        const hotelId = document.getElementById('bHotelId').value;
+        const proofFile = document.getElementById('bIdProof').files[0];
+        const ssFile = document.getElementById('bScreenshot').files[0];
+
+        const compProof = await compressImage(proofFile);
+        const compSS = await compressImage(ssFile);
+
+        const proofRef = sRef(storage, `proofs/${userId}_${Date.now()}.jpg`);
+        const ssRef = sRef(storage, `screenshots/${userId}_${Date.now()}.jpg`);
+
+        await uploadBytes(proofRef, compProof);
+        await uploadBytes(ssRef, compSS);
+
+        const proofURL = await getDownloadURL(proofRef);
+        const ssURL = await getDownloadURL(ssRef);
+
+        const bookingRef = push(ref(db, 'bookings'));
+        const bookingData = {
+          id: bookingRef.key,
+          userId: userId,
+          hotelId: hotelId,
+          checkIn: document.getElementById('bCheckIn').value,
+          checkOut: document.getElementById('bCheckOut').value,
+          guests: document.getElementById('bGuests').value,
+          proofURL: proofURL,
+          ssURL: ssURL,
+          status: 'pending',
+          timestamp: Date.now()
+        };
+
+        await set(bookingRef, bookingData);
+        window.closeBooking();
+
+        const waMsg = encodeURIComponent(`New Booking Request!\nBooking ID: ${bookingRef.key}\nPlease review and approve.`);
+        window.open(`https://wa.me/?text=${waMsg}`, '_blank');
+        window.speakHindi("आपकी बुकिंग अनुरोध जमा कर दी गई है।");
+      } catch (err) {
+        alert("Upload Failed: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "Submit Booking";
+      }
+    };
+
+    // User Bookings View with Directions
+    onValue(ref(db, 'bookings'), (snapshot) => {
+      const data = snapshot.val();
+      const container = document.getElementById('userBookingsList');
+      container.innerHTML = '';
+      if (!data) return;
+
+      Object.values(data).filter(b => b.userId === userId).forEach(b => {
+        const hotel = hotelsCache[b.hotelId] || {};
+        const item = document.createElement('div');
+        item.className = 'card';
+        item.innerHTML = `
+          <h4>Booking #${b.id.substr(-6)}</h4>
+          <p><b>Hotel:</b> ${hotel.name || 'Firestay Hotel'}</p>
+          <p>Status: <b style="color:${b.status === 'approved' ? 'green' : 'orange'}">${b.status.toUpperCase()}</b></p>
+          ${b.status === 'pending' ? '<p style="font-size:12px; color:gray;">Waiting time: 5-10 Minutes for verification.</p>' : ''}
+          ${b.roomNumber ? `<p>Assigned Room: <b>${b.roomNumber}</b></p>` : ''}
+          
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            ${b.status === 'approved' ? `<button class="btn" onclick="window.print()">Download Virtual Pass</button>` : ''}
+            ${hotel.lat && hotel.lng ? `<a class="btn" style="background:#0284c7;" target="_blank" href="https://maps.google.com/?q=${hotel.lat},${hotel.lng}">Get Directions 🗺️</a>` : ''}
+          </div>
+        `;
+        container.appendChild(item);
+      });
+    });
+
+    // Admin Load Pending Bookings
+    function loadAdminData() {
+      onValue(ref(db, 'bookings'), (snapshot) => {
+        const data = snapshot.val();
+        const list = document.getElementById('adminPendingList');
+        list.innerHTML = '';
+        if(!data) return;
+
+        Object.values(data).filter(b => b.status === 'pending').forEach(b => {
+          const div = document.createElement('div');
+          div.style.cssText = "border:1px solid #ccc; padding:10px; margin-bottom:10px; border-radius:8px;";
+          div.innerHTML = `
+            <p>Booking ID: ${b.id}</p>
+            <p>ID Proof & Payment Proof:</p>
+            <div style="display:flex; gap:8px; margin:6px 0;">
+              <a href="${b.proofURL}" target="_blank"><img src="${b.proofURL}" style="height:60px; width:60px; object-fit:cover; border-radius:4px;"></a>
+              <a href="${b.ssURL}" target="_blank"><img src="${b.ssURL}" style="height:60px; width:60px; object-fit:cover; border-radius:4px;"></a>
+            </div>
+            <input type="text" id="rm_${b.id}" placeholder="Assign Room No." style="padding:6px; margin:6px 0; width:100%;">
+            <button class="btn" onclick="window.approveBooking('${b.id}')">Approve Booking</button>
+          `;
+          list.appendChild(div);
+        });
+      });
+    }
+
+    window.approveBooking = async (bId) => {
+      const roomNo = document.getElementById(`rm_${bId}`).value;
+      if (!roomNo) { alert("Please input room number"); return; }
+      await update(ref(db, `bookings/${bId}`), {
+        status: 'approved',
+        roomNumber: roomNo
+      });
+      alert("Booking Approved!");
+    };
+
+    // Save Hotel with compressed images & Lat/Lng
+    document.getElementById('hotelForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const saveBtn = document.getElementById('saveHotelBtn');
+      saveBtn.disabled = true;
+      saveBtn.innerText = "Compressing & Uploading...";
+
+      try {
+        const files = Array.from(document.getElementById('hImages').files);
+        const imgURLs = [];
+
+        for (let f of files) {
+          const compressed = await compressImage(f);
+          const imgRef = sRef(storage, `hotels/${Date.now()}_${Math.random().toString(36).substr(2,5)}.jpg`);
+          await uploadBytes(imgRef, compressed);
+          const url = await getDownloadURL(imgRef);
+          imgURLs.push(url);
+        }
+
+        const newHotelRef = push(ref(db, 'hotels'));
+        await set(newHotelRef, {
+          name: document.getElementById('hName').value,
+          location: document.getElementById('hLoc').value,
+          lat: document.getElementById('hLat').value,
+          lng: document.getElementById('hLng').value,
+          realPrice: document.getElementById('hRealPrice').value,
+          commPrice: document.getElementById('hCommPrice').value,
+          discount: document.getElementById('hDiscount').value,
+          rating: document.getElementById('hRating').value,
+          desc: document.getElementById('hDesc').value,
+          images: imgURLs
+        });
+
+        alert('Hotel added successfully!');
+        document.getElementById('hotelForm').reset();
+      } catch(err) {
+        alert("Upload Error: " + err.message);
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.innerText = "Save Listing";
+      }
+    };
+
+    // Upload Logo
+    window.uploadLogo = async () => {
+      const file = document.getElementById('adminLogoFile').files[0];
+      if(!file) return alert("Select an image first");
+      const compressed = await compressImage(file);
+      const logoRef = sRef(storage, `config/logo.jpg`);
+      await uploadBytes(logoRef, compressed);
+      const url = await getDownloadURL(logoRef);
+      await set(ref(db, 'config/logo'), url);
+      alert("Logo Updated!");
+    };
+
+    // Upload Banner
+    window.uploadBanner = async () => {
+      const title = document.getElementById('bTitle').value;
+      const file = document.getElementById('bImage').files[0];
+      if(!file || !title) return alert("Fill all fields");
+      const compressed = await compressImage(file);
+      const bannerRef = sRef(storage, `banners/${Date.now()}.jpg`);
+      await uploadBytes(bannerRef, compressed);
+      const url = await getDownloadURL(bannerRef);
+      const newB = push(ref(db, 'banners'));
+      await set(newB, { title, image: url });
+      alert("Banner Added!");
+    };
+
+    // Live Support Chat
+    onValue(ref(db, 'chats'), (snapshot) => {
+      const data = snapshot.val();
+      const container = document.getElementById('chatMessages');
+      container.innerHTML = '';
+      if(!data) return;
+
+      Object.values(data).forEach(msg => {
+        const div = document.createElement('div');
+        div.className = `chat-msg ${msg.sender === userId ? 'sent' : 'received'}`;
+        div.innerText = msg.text;
+        container.appendChild(div);
+      });
+      container.scrollTop = container.scrollHeight;
+    });
+
+    window.sendMessage = async () => {
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if(!text) return;
+
+      const chatRef = push(ref(db, 'chats'));
+      await set(chatRef, {
+        sender: userId,
+        text: text,
+        timestamp: Date.now()
+      });
+      input.value = '';
+    };
+
+    // Navigation Switches
+    window.switchView = (viewId, element) => {
+      document.querySelectorAll('main > div').forEach(div => div.style.display = 'none');
+      document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
+      document.getElementById(viewId).style.display = 'block';
+      element.classList.add('active');
+    };
+
+    window.closeAdmin = () => document.getElementById('adminModal').style.display = 'none';
+    window.closeBooking = () => document.getElementById('bookingModal').style.display = 'none';
+  </script>
+</body>
+</html>
